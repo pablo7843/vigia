@@ -149,9 +149,12 @@ footer { margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--line
 footer h2 { font-size: 1rem; margin: 0; }
 footer p { margin: .3rem 0; }
 
-@media (max-width: 40rem) {
+/* Sin sitio al lado, la escena va debajo del texto: las llamas no lo tapan */
+@media (max-width: 64rem) {
   header { min-height: 31rem; }
   .escena { height: 50%; }
+}
+@media (max-width: 40rem) {
   .titular, main { padding-inline: 1rem; }
   .incidentes li { grid-template-columns: 4.2rem minmax(0, 1fr); gap: .3rem .9rem; }
   .incidentes li > .sello { grid-row: span 2; }
