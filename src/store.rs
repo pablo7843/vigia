@@ -13,7 +13,7 @@ pub const OPEN_DAYS: u64 = 7;
 /// Las IP son datos personales: no se guardan más de lo necesario.
 const KEEP_DAYS: u64 = 90;
 /// Incidentes por página en el panel.
-pub const PAGE: u64 = 50;
+pub const PAGE: u64 = 12;
 
 pub struct Store(Connection);
 

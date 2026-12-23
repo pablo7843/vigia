@@ -83,7 +83,7 @@ Sigue los logs mientras crecen, guarda cada incidente en SQLite y avisa cuando u
 
 ### Panel
 
-Con `--web 8080`, `watch` abre además un panel en `http://127.0.0.1:8080`: los incidentes, la cronología de cada uno y las técnicas de [MITRE ATT&CK](https://attack.mitre.org) que se han visto. Se actualiza solo cada 10 segundos y avisa si Vigía deja de contestar.
+Con `--web 8080`, `watch` abre además un panel en `http://127.0.0.1:8080`. Explica qué es Vigía, cuenta cada ataque en español corriente y paso a paso, y enciende un farolillo por cada técnica de [MITRE ATT&CK](https://attack.mitre.org) que se ha visto. Se actualiza solo cada 10 segundos y avisa si Vigía deja de contestar.
 
 El dibujo es una *hinomi-yagura*, la torre desde la que se vigilaban los incendios en el Japón de la época Edo. Si la noche está en calma, no hay nada que revisar; si sale humo, sí; si hay fuego, han entrado.
 
@@ -157,4 +157,4 @@ GitHub ejecuta además la demo en cada cambio y comprueba, con `demo/comprobar.s
 
 ## Licencia
 
-El código es [MIT](LICENSE). Las reglas de `rules/sigmahq/` son de [SigmaHQ](https://github.com/SigmaHQ/sigma), con licencia [DRL 1.1](rules/sigmahq/LICENSE.md); el informe, los avisos y el panel citan a sus autores.
+El código es [MIT](LICENSE). Las reglas de `rules/sigmahq/` son de [SigmaHQ](https://github.com/SigmaHQ/sigma), con licencia [DRL 1.1](rules/sigmahq/LICENSE.md); el informe, los avisos y el panel citan a sus autores. La letra de los títulos es [Dela Gothic One](https://github.com/syakuzen/DelaGothic), con licencia [OFL 1.1](assets/dela-OFL.txt).

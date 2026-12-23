@@ -77,8 +77,8 @@ fn panel() {
 
     assert!(get("/?ver=acceso").contains("198.51.100.7"));
     let review = get("/?ver=revisar");
-    assert!(review.contains("/incidente/") && !review.contains("Entró por SSH como"), "{review}");
-    assert!(get("/?pag=4294967295").contains("No hay incidentes aquí"));
+    assert!(review.contains("/incidente/") && !review.contains("Ha entrado"), "{review}");
+    assert!(get("/?pag=4294967295").contains("No hay ninguno."));
 
     assert!(get("/incidente/999").starts_with("HTTP/1.1 404"));
     assert!(get("/otra").starts_with("HTTP/1.1 404"));
