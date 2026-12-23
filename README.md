@@ -2,6 +2,8 @@
 
 Lee los logs de nginx y SSH de tu servidor y responde a una pregunta: **¿me han entrado?**
 
+![El panel de Vigía durante un ataque: la noche está en calma, sale humo cuando hay algo que revisar y hay un incendio cuando alguien entra por SSH](demo/demo.webp)
+
 En lugar de una alerta por cada línea sospechosa, junta lo que hizo cada IP y le pone un veredicto:
 
 | Veredicto | Qué significa |
@@ -25,6 +27,27 @@ POR REVISAR  203.0.113.9
 ```
 
 También lista los demás accesos SSH, para que compruebes que los reconoces.
+
+## Verlo en marcha
+
+Con [Docker](https://www.docker.com), sin instalar nada más:
+
+```
+docker compose -f demo/compose.yml up --build
+```
+
+Abre `http://localhost:8080` y espera un minuto. La primera vez tarda más, porque compila Vigía.
+
+La demo levanta un servidor Debian con nginx y SSH, y cuatro visitas que pasan por él:
+
+| Quién | Qué hace | Qué dice Vigía |
+|---|---|---|
+| `marta` | Entra con su clave y navega | Nada: solo sale en «Otros accesos SSH» |
+| `escaner` | Prueba 43 rutas que no existen | Solo intentos |
+| `curioso` | Ataca un buscador que contesta 200 a todo | Por revisar: sale humo |
+| `intruso` | Adivina la contraseña de `admin` y entra | Acceso conseguido: hay fuego |
+
+Los ataques van por una red de Docker sin salida: no llegan a internet ni a tu equipo. Los logs son los que escriben nginx y sshd de verdad, no ejemplos. Para borrarlo todo: `docker compose -f demo/compose.yml down -v --rmi local`.
 
 ## Instalar
 
@@ -114,6 +137,7 @@ El atacante escribe parte de los logs, así que Vigía no se fía de ellos: un n
 
 ## Lo que no hace
 
+- **Las reglas buscan texto, y el texto se puede disfrazar.** Un atacante que sepa lo que hace puede codificar su petición para que ninguna salte.
 - **No demuestra que estés a salvo.** Solo ve lo que hay en los logs, y quien entra como root puede borrarlos.
 - No relaciona IP distintas: si alguien adivina la contraseña desde una y entra desde otra, solo lo verás en la lista de accesos.
 - Un 200 no prueba que el ataque funcionara; por eso dice «por revisar».
@@ -128,6 +152,8 @@ El atacante escribe parte de los logs, así que Vigía no se fía de ellos: un n
 ```
 cargo test
 ```
+
+GitHub ejecuta además la demo en cada cambio y comprueba, con `demo/comprobar.sh`, que el panel cuenta el ataque entero.
 
 ## Licencia
 

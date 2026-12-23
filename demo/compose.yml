@@ -1,0 +1,40 @@
+# docker compose -f demo/compose.yml up --build      y abre http://localhost:8080
+name: vigia-demo
+
+x-visita: &visita
+  build: { context: .., dockerfile: demo/Dockerfile, target: visitas }
+  image: vigia-demo-visitas
+  depends_on: { servidor: { condition: service_healthy }, vigia: { condition: service_started } }
+
+services:
+  vigia:
+    build: { context: .., dockerfile: demo/Dockerfile, target: vigia }
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["logs:/logs:ro"]
+    group_add: [adm]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: { servidor: { condition: service_healthy } }
+
+  servidor:
+    build: { context: .., dockerfile: demo/Dockerfile, target: servidor }
+    volumes: ["logs:/var/log/demo"]
+    networks: { cerrada: { ipv4_address: 203.0.113.10 } }
+    healthcheck: { test: "service ssh status && service nginx status", interval: 1s, retries: 20 }
+
+  marta: { <<: *visita, command: marta, networks: { cerrada: { ipv4_address: 203.0.113.20 } } }
+  escaner: { <<: *visita, command: escaner, networks: { cerrada: { ipv4_address: 203.0.113.66 } } }
+  curioso: { <<: *visita, command: curioso, networks: { cerrada: { ipv4_address: 203.0.113.77 } } }
+  intruso: { <<: *visita, command: intruso, networks: { cerrada: { ipv4_address: 203.0.113.99 } } }
+
+networks:
+  # Sin salida a internet ni a tu red: los ataques no pueden llegar a nadie más
+  cerrada:
+    internal: true
+    ipam: { config: [{ subnet: 203.0.113.0/24 }] }
+
+volumes:
+  # En memoria: al parar la demo no queda nada
+  logs: { driver_opts: { type: tmpfs, device: tmpfs } }
