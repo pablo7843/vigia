@@ -1,7 +1,7 @@
 //! El informe de la terminal.
 
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
 
 use chrono::{DateTime, Local, Utc};
@@ -70,17 +70,24 @@ pub fn render(detector: &Detector, all: bool, color: bool) -> String {
     out + &credits(detector, hosts.iter().map(|h| h.2))
 }
 
-/// Los autores de las reglas de SigmaHQ que han saltado: su licencia pide citarlos en cada aviso.
-pub fn credits<'a>(detector: &Detector, hosts: impl Iterator<Item = &'a Host>) -> String {
-    let authors: BTreeSet<_> = hosts
+/// Las reglas de SigmaHQ que han saltado y sus autores: su licencia pide citarlos en cada aviso.
+pub fn sigma_rules<'a>(
+    authors: &'a HashMap<String, String>,
+    hosts: impl Iterator<Item = &'a Host>,
+) -> BTreeSet<(&'a String, &'a String)> {
+    hosts
         .flat_map(|h| h.alerts.keys())
-        .filter_map(|title| Some((title, detector.authors.get(title)?)))
+        .filter_map(|title| Some((title, authors.get(title)?)))
         .filter(|(_, author)| *author != "Pablo Climent")
-        .collect();
+        .collect()
+}
+
+pub fn credits<'a>(detector: &'a Detector, hosts: impl Iterator<Item = &'a Host>) -> String {
+    let rules = sigma_rules(&detector.authors, hosts);
     let mut out = String::new();
-    if !authors.is_empty() {
+    if !rules.is_empty() {
         let _ = writeln!(out, "\nReglas de SigmaHQ (github.com/SigmaHQ/sigma, licencia DRL 1.1):");
-        for (title, author) in authors {
+        for (title, author) in rules {
             let _ = writeln!(out, "  {title} — {author}");
         }
     }
@@ -99,8 +106,21 @@ pub fn label(verdict: Verdict) -> &'static str {
 pub fn incident(verdict: Verdict, ip: &str, host: &Host, color: bool) -> String {
     let code = if verdict == Verdict::Access { "1;31" } else { "1;33" };
     let mut out = format!("\n{}  {}\n", paint(color, code, label(verdict)), clean(ip, 45));
-    for (_, line) in timeline(host) {
-        let _ = writeln!(out, "  {line}");
+    for step in timeline(host) {
+        let _ = write!(out, "  {}  {}", time(step.ts), step.title);
+        if let Some(technique) = step.technique {
+            let _ = write!(out, " [{technique}]");
+        }
+        if step.count > 1 {
+            let _ = write!(out, " ×{}", step.count);
+        }
+        if !step.detail.is_empty() {
+            let _ = write!(out, "\n                  {}", step.detail);
+        }
+        out.push('\n');
+    }
+    if let Some(failures) = failures(host) {
+        let _ = writeln!(out, "  {failures}");
     }
     out
 }
@@ -113,36 +133,48 @@ fn volume(host: &Host) -> u64 {
     host.failures + host.alerts.values().map(|a| a.count).sum::<u64>()
 }
 
-fn timeline(host: &Host) -> Vec<(DateTime<Utc>, String)> {
-    let mut lines = Vec::new();
-    for (title, alert) in &host.alerts {
-        let mut line = format!("{}  {title}", time(alert.first));
-        if let Some(technique) = &alert.technique {
-            let _ = write!(line, " [{technique}]");
-        }
-        if alert.count > 1 {
-            let _ = write!(line, " ×{}", alert.count);
-        }
-        let detail = match &alert.answered {
+/// Un paso del ataque, ya limpio para enseñarlo.
+pub struct Step<'a> {
+    pub ts: DateTime<Utc>,
+    pub title: String,
+    pub technique: Option<&'a str>,
+    pub count: u64,
+    pub detail: String,
+    pub answered: bool,
+    pub entered: bool,
+}
+
+pub fn timeline(host: &Host) -> Vec<Step<'_>> {
+    let alerts = host.alerts.iter().map(|(title, alert)| Step {
+        ts: alert.first,
+        title: title.clone(),
+        technique: alert.technique.as_deref(),
+        count: alert.count,
+        detail: match &alert.answered {
             Some((status, uri)) => format!("respondió {status} a {}", clean(uri, 100)),
             None => clean(&alert.sample, 100),
-        };
-        if !detail.is_empty() {
-            let _ = write!(line, "\n                  {detail}");
-        }
-        lines.push((alert.first, line));
-    }
-    if let Some((ts, user, method)) = &host.entered {
-        lines.push((*ts, format!("{}  ENTRÓ por SSH como «{}» ({})", time(*ts), clean(user, 32), clean(method, 32))));
-    }
-    lines.sort_by_key(|(ts, _)| *ts);
-    if host.failures > 0 {
-        let users: Vec<_> = host.users.iter().map(|u| clean(u, 32)).collect();
-        let more = if host.more_users { "…" } else { "" };
-        let last = lines.last().map_or_else(Utc::now, |l| l.0);
-        lines.push((last, format!("{} contraseñas falladas; usuarios: {}{more}", host.failures, users.join(", "))));
-    }
-    lines
+        },
+        answered: alert.answered.is_some(),
+        entered: false,
+    });
+    let entered = host.entered.iter().map(|(ts, user, method)| Step {
+        ts: *ts,
+        title: format!("ENTRÓ por SSH como «{}» ({})", clean(user, 32), clean(method, 32)),
+        technique: None,
+        count: 1,
+        detail: String::new(),
+        answered: false,
+        entered: true,
+    });
+    let mut steps: Vec<_> = alerts.chain(entered).collect();
+    steps.sort_by_key(|s| s.ts);
+    steps
+}
+
+pub fn failures(host: &Host) -> Option<String> {
+    let users: Vec<_> = host.users.iter().map(|u| clean(u, 32)).collect();
+    let more = if host.more_users { "…" } else { "" };
+    (host.failures > 0).then(|| format!("{} contraseñas falladas; usuarios: {}{more}", host.failures, users.join(", ")))
 }
 
 fn time(ts: DateTime<Utc>) -> String {
@@ -151,7 +183,7 @@ fn time(ts: DateTime<Utc>) -> String {
 
 /// Lo que viene del log lo escribe el atacante: sin caracteres de control (podrían borrar o
 /// falsear la pantalla), sin los que invierten el texto y con un largo máximo.
-fn clean(text: &str, max: usize) -> String {
+pub fn clean(text: &str, max: usize) -> String {
     let hidden = |c: char| {
         c.is_control()
             || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
