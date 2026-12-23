@@ -34,7 +34,7 @@ Hace falta [Rust](https://rustup.rs) 1.97.1 o posterior.
 cargo install --path .
 ```
 
-## Usar
+## Ver qué ha pasado
 
 ```
 vigia scan /var/log/nginx/access.log /var/log/auth.log
@@ -46,15 +46,54 @@ Para probarlo sin servidor: `vigia scan tests/data/access.log tests/data/auth.lo
 
 Si no puede leer un archivo o no lo reconoce, termina con un error en vez de decir que todo va bien.
 
+## Vigilar
+
+```
+vigia watch --db vigia.db /var/log/nginx/access.log /var/log/auth.log
+```
+
+Sigue los logs mientras crecen, guarda cada incidente en SQLite y avisa cuando uno pasa a «por revisar» o «acceso conseguido». Los simples intentos no avisan: en un servidor público son constantes.
+
+- **Discord:** pon la URL del webhook en la variable `VIGIA_DISCORD_WEBHOOK`. Un acceso conseguido se avisa al momento; el resto, como mucho una vez por minuto y agrupado.
+- **Reinicios:** al arrancar sigue donde estaba, aunque los logs hayan rotado una vez entre medias, y no repite avisos.
+- **Datos:** borra los incidentes tras 90 días sin actividad. La base contiene IP y nombres de usuario, y solo puede leerla su dueño.
+
+Como servicio de systemd, en `/etc/systemd/system/vigia.service`:
+
+```ini
+[Unit]
+Description=Vigía
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/vigia watch --db /var/lib/vigia/vigia.db /var/log/nginx/access.log /var/log/auth.log
+# VIGIA_DISCORD_WEBHOOK=https://discord.com/api/webhooks/...  (con permisos 600)
+EnvironmentFile=/etc/vigia.env
+DynamicUser=yes
+SupplementaryGroups=adm
+StateDirectory=vigia
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Debian 12 y posteriores no crean `auth.log` de serie: instala `rsyslog`.
+
 ## Cómo funciona
 
 1. `src/logs.rs` convierte cada línea en un evento con los campos de [Sigma](https://sigmahq.io), el formato abierto de reglas de detección.
 2. `src/detect.rs` lo pasa por las reglas con [RSigma](https://github.com/timescale/rsigma) y junta los resultados por IP.
 3. `src/report.rs` escribe el informe.
+4. `src/watch.rs` repite lo anterior cada segundo; `src/source.rs` sigue los archivos y `src/store.rs` guarda el estado.
 
-Los archivos se leen a la vez y por orden de hora, sin cargarlos en memoria.
+Los archivos se leen a la vez y por orden de hora, sin cargarlos en memoria. Las direcciones IPv6 se agrupan por /64, porque un atacante puede cambiar de dirección dentro de su bloque.
 
-El atacante escribe parte de los logs, así que Vigía no se fía de ellos: un nombre de usuario como `root from 1.1.1.1 port 22` no sirve para culpar a otra IP, y los códigos de terminal no llegan a la pantalla.
+El atacante escribe parte de los logs, así que Vigía no se fía de ellos: un nombre de usuario como `root from 1.1.1.1 port 22` no sirve para culpar a otra IP, y los códigos de terminal no llegan a la pantalla. En Discord, el texto va en un bloque de código y no puede mencionar a nadie.
 
 ## Lo que no hace
 
@@ -62,6 +101,7 @@ El atacante escribe parte de los logs, así que Vigía no se fía de ellos: un n
 - No relaciona IP distintas: si alguien adivina la contraseña desde una y entra desde otra, solo lo verás en la lista de accesos.
 - Un 200 no prueba que el ataque funcionara; por eso dice «por revisar».
 - Detrás de Cloudflare u otro proxy verás la IP del proxy, salvo que configures `real_ip` en nginx.
+- Al reiniciar `watch`, las cuentas a medias empiezan de cero: una fuerza bruta en curso tarda unos intentos más en saltar.
 - No bloquea a nadie. Para eso están fail2ban o CrowdSec.
 - No abre `.gz`: descomprímelos antes con `gunzip -k`.
 
