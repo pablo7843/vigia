@@ -58,6 +58,22 @@ Sigue los logs mientras crecen, guarda cada incidente en SQLite y avisa cuando u
 - **Reinicios:** al arrancar sigue donde estaba, aunque los logs hayan rotado una vez entre medias, y no repite avisos.
 - **Datos:** borra los incidentes tras 90 días sin actividad. La base contiene IP y nombres de usuario, y solo puede leerla su dueño.
 
+### Panel
+
+Con `--web 8080`, `watch` abre además un panel en `http://127.0.0.1:8080`: los incidentes, la cronología de cada uno y las técnicas de [MITRE ATT&CK](https://attack.mitre.org) que se han visto. Se actualiza solo cada 10 segundos y avisa si Vigía deja de contestar.
+
+El dibujo es una *hinomi-yagura*, la torre desde la que se vigilaban los incendios en el Japón de la época Edo. Si la noche está en calma, no hay nada que revisar; si sale humo, sí; si hay fuego, han entrado.
+
+El panel solo lee y **no pide contraseña**, así que solo escucha en el propio servidor. Para verlo desde tu ordenador, abre un túnel SSH y entra en `http://localhost:8080`:
+
+```
+ssh -L 8080:127.0.0.1:8080 usuario@servidor
+```
+
+Cualquier usuario con sesión en el servidor puede abrirlo.
+
+### Como servicio
+
 Como servicio de systemd, en `/etc/systemd/system/vigia.service`:
 
 ```ini
@@ -66,7 +82,7 @@ Description=Vigía
 After=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/vigia watch --db /var/lib/vigia/vigia.db /var/log/nginx/access.log /var/log/auth.log
+ExecStart=/usr/local/bin/vigia watch --db /var/lib/vigia/vigia.db --web 8080 /var/log/nginx/access.log /var/log/auth.log
 # VIGIA_DISCORD_WEBHOOK=https://discord.com/api/webhooks/...  (con permisos 600)
 EnvironmentFile=/etc/vigia.env
 DynamicUser=yes
@@ -90,10 +106,11 @@ Debian 12 y posteriores no crean `auth.log` de serie: instala `rsyslog`.
 2. `src/detect.rs` lo pasa por las reglas con [RSigma](https://github.com/timescale/rsigma) y junta los resultados por IP.
 3. `src/report.rs` escribe el informe.
 4. `src/watch.rs` repite lo anterior cada segundo; `src/source.rs` sigue los archivos y `src/store.rs` guarda el estado.
+5. `src/web.rs` sirve el panel, con los estilos y el dibujo de `assets/` dentro del programa.
 
 Los archivos se leen a la vez y por orden de hora, sin cargarlos en memoria. Las direcciones IPv6 se agrupan por /64, porque un atacante puede cambiar de dirección dentro de su bloque.
 
-El atacante escribe parte de los logs, así que Vigía no se fía de ellos: un nombre de usuario como `root from 1.1.1.1 port 22` no sirve para culpar a otra IP, y los códigos de terminal no llegan a la pantalla. En Discord, el texto va en un bloque de código y no puede mencionar a nadie.
+El atacante escribe parte de los logs, así que Vigía no se fía de ellos: un nombre de usuario como `root from 1.1.1.1 port 22` no sirve para culpar a otra IP, y los códigos de terminal no llegan a la pantalla. En Discord, el texto va en un bloque de código y no puede mencionar a nadie. En el panel sale siempre como texto, nunca como HTML, y el navegador tiene prohibido ejecutar nada que no sea suyo.
 
 ## Lo que no hace
 
@@ -102,6 +119,7 @@ El atacante escribe parte de los logs, así que Vigía no se fía de ellos: un n
 - Un 200 no prueba que el ataque funcionara; por eso dice «por revisar».
 - Detrás de Cloudflare u otro proxy verás la IP del proxy, salvo que configures `real_ip` en nginx.
 - Al reiniciar `watch`, las cuentas a medias empiezan de cero: una fuerza bruta en curso tarda unos intentos más en saltar.
+- El panel no deja marcar un incidente como resuelto: un acceso sigue saliendo hasta que se borra, a los 90 días.
 - No bloquea a nadie. Para eso están fail2ban o CrowdSec.
 - No abre `.gz`: descomprímelos antes con `gunzip -k`.
 
@@ -113,4 +131,4 @@ cargo test
 
 ## Licencia
 
-El código es [MIT](LICENSE). Las reglas de `rules/sigmahq/` son de [SigmaHQ](https://github.com/SigmaHQ/sigma), con licencia [DRL 1.1](rules/sigmahq/LICENSE.md); el informe cita a sus autores.
+El código es [MIT](LICENSE). Las reglas de `rules/sigmahq/` son de [SigmaHQ](https://github.com/SigmaHQ/sigma), con licencia [DRL 1.1](rules/sigmahq/LICENSE.md); el informe, los avisos y el panel citan a sus autores.

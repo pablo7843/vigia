@@ -11,6 +11,7 @@ use crate::detect::{Detector, Verdict};
 use crate::report;
 use crate::source::{Source, drain};
 use crate::store::{OPEN_DAYS, Store};
+use crate::web;
 
 const POLL: Duration = Duration::from_secs(1);
 /// Entre avisos, salvo que alguien haya entrado.
@@ -20,7 +21,7 @@ const MAX_HOSTS: usize = 50_000;
 /// Discord admite 2000 caracteres por mensaje.
 const MAX_MESSAGE: usize = 1900;
 
-pub fn run(paths: &[&String], db: &str, webhook: Option<&str>) -> Result<(), String> {
+pub fn run(paths: &[&String], db: &str, web_port: Option<u16>, webhook: Option<&str>) -> Result<(), String> {
     let db_error = |e: rusqlite::Error| format!("base de datos {db}: {e}");
     let mut store = Store::open(db).map_err(db_error)?;
     let mut detector = Detector::new();
@@ -38,6 +39,11 @@ pub fn run(paths: &[&String], db: &str, webhook: Option<&str>) -> Result<(), Str
         sources.len(),
         if webhook.is_some() { "sí" } else { "no (falta VIGIA_DISCORD_WEBHOOK)" }
     );
+
+    if let Some(port) = web_port {
+        let logs = paths.iter().map(|p| p.to_string()).collect();
+        println!("Panel: http://{}", web::start(port, db, detector.authors.clone(), logs)?);
+    }
 
     let mut notifier = Notifier { webhook, last_try: None, failed: false };
     let mut cleaned: Option<Instant> = None;
