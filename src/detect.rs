@@ -9,7 +9,7 @@ use rsigma_eval::{CorrelationConfig, CorrelationEngine, EvaluationResult, Result
 use rsigma_parser::parse_sigma_yaml;
 use serde::{Deserialize, Serialize};
 
-use crate::logs::{Event, Kind};
+use crate::logs::{Event, Kind, SPACED_QUERY};
 
 type Time = DateTime<Utc>;
 
@@ -172,9 +172,10 @@ impl Host {
         };
 
         // Lo sospechoso está en la dirección, no solo en el user-agent o el referer
+        let spaced = event.fields[SPACED_QUERY].as_str().unwrap_or_default();
         let in_uri = detection.matched_fields.iter().find(|m| {
             m.field.starts_with("cs-uri")
-                || m.field == "keyword" && m.value.as_str().is_some_and(|v| sample.contains(v))
+                || m.field == "keyword" && m.value.as_str().is_some_and(|v| sample.contains(v) || spaced.contains(v))
         });
         if alert.sample.is_empty() {
             let elsewhere =
@@ -227,4 +228,25 @@ fn short(text: &str) -> String {
 fn technique(tag: &str) -> Option<String> {
     let id = tag.strip_prefix("attack.t")?;
     id.starts_with(|c: char| c.is_ascii_digit()).then(|| format!("T{id}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::logs::parse;
+
+    /// Lo que manda un formulario del navegador: los espacios van como `+`. Unas reglas los buscan
+    /// así y otras como `%20`.
+    #[test]
+    fn ataques_con_los_espacios_como_mas() {
+        for uri in ["/buscar?q=1%27+UNION+SELECT+usuario%2cclave+FROM+clientes--", "/ver?x=new+java.lang.String"] {
+            let mut detector = Detector::new();
+            let line = format!(r#"203.0.113.40 - - [23/Dec/2026:10:00:00 +0000] "GET {uri} HTTP/1.1" 200 5 "-" "-""#);
+            detector.process(&parse(&line).unwrap());
+            let host = detector.hosts.get("203.0.113.40").unwrap_or_else(|| panic!("no salta con {uri}"));
+            // Contestó un 200, y se enseña tal como está en el log
+            assert_eq!(host.verdict(), Some(Verdict::Review), "{uri}");
+            assert!(host.alerts.values().any(|a| a.answered.as_ref().is_some_and(|(_, u)| u == uri)));
+        }
+    }
 }

@@ -34,6 +34,9 @@ fn re(pattern: &str) -> Regex {
     Regex::new(pattern).expect("expresión fija")
 }
 
+/// Los parámetros con los espacios escritos de la otra forma.
+pub const SPACED_QUERY: &str = "x-query-spaced";
+
 /// Formato `combined` de nginx y Apache.
 fn nginx(line: &str) -> Option<Event> {
     static LINE: LazyLock<Regex> = LazyLock::new(|| {
@@ -64,6 +67,10 @@ fn nginx(line: &str) -> Option<Event> {
     put("cs-uri", uri);
     put("cs-uri-stem", stem);
     put("cs-uri-query", query);
+    // En los parámetros, `+` y `%20` son el mismo espacio, y muchas reglas solo buscan uno de los dos
+    if query.contains('+') {
+        put(SPACED_QUERY, &query.replace('+', "%20"));
+    }
     put("cs-referer", c.get(5).map_or("", |m| m.as_str()));
     put("cs-user-agent", c.get(6).map_or("", |m| m.as_str()));
     fields.insert("sc-status".into(), status.into());

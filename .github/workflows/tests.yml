@@ -14,3 +14,11 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f demo/compose.yml up -d --build
+      - run: sh demo/comprobar.sh
+      - if: failure()
+        run: docker compose -f demo/compose.yml logs
