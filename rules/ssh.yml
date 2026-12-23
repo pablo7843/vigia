@@ -1,0 +1,54 @@
+title: Contraseña rechazada
+name: ssh_fail
+id: 8a2c7d10-5b7e-4f43-8f0e-2f1f5c9d1b01
+logsource: { product: linux, service: sshd }
+detection:
+  selection: { action: fail }
+  condition: selection
+level: informational
+---
+# Con solo claves permitidas no hay "Failed password": este es el único rastro
+title: Conexión cortada sin entrar
+name: ssh_closed
+id: 8a2c7d10-5b7e-4f43-8f0e-2f1f5c9d1b02
+logsource: { product: linux, service: sshd }
+detection:
+  selection: { action: closed }
+  condition: selection
+level: informational
+---
+title: Fuerza bruta SSH
+id: 8a2c7d10-5b7e-4f43-8f0e-2f1f5c9d1b03
+author: Pablo Climent
+correlation:
+  type: event_count
+  rules: [ssh_fail]
+  group-by: [src_ip]
+  timespan: 5m
+  condition: { gte: 5 }
+level: high
+tags: [attack.credential-access, attack.t1110]
+---
+title: Fuerza bruta SSH lenta
+id: 8a2c7d10-5b7e-4f43-8f0e-2f1f5c9d1b04
+author: Pablo Climent
+correlation:
+  type: event_count
+  rules: [ssh_fail]
+  group-by: [src_ip]
+  timespan: 1d
+  condition: { gte: 20 }
+level: high
+tags: [attack.credential-access, attack.t1110]
+---
+title: Sondeo de usuarios SSH
+id: 8a2c7d10-5b7e-4f43-8f0e-2f1f5c9d1b05
+author: Pablo Climent
+correlation:
+  type: event_count
+  rules: [ssh_closed]
+  group-by: [src_ip]
+  timespan: 5m
+  condition: { gte: 10 }
+level: medium
+tags: [attack.credential-access, attack.t1110]

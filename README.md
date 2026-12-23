@@ -1,0 +1,76 @@
+# Vigía
+
+Lee los logs de nginx y SSH de tu servidor y responde a una pregunta: **¿me han entrado?**
+
+En lugar de una alerta por cada línea sospechosa, junta lo que hizo cada IP y le pone un veredicto:
+
+| Veredicto | Qué significa |
+|---|---|
+| **Acceso conseguido** | Atacó SSH y después entró |
+| **Por revisar** | El servidor contestó con un 2xx a un ataque web, o hubo un acceso SSH desde una IP que había atacado la web |
+| **Solo intentos** | Atacó, sin señales de que funcionara |
+
+```
+¿Me han entrado? Sí: alguien que atacaba SSH consiguió entrar.
+1 con acceso · 2 por revisar · 6 solo intentos
+
+ACCESO CONSEGUIDO  198.51.100.7
+  23/12 10:20:12  Fuerza bruta SSH [T1110]
+  23/12 10:21:00  ENTRÓ por SSH como «root» (password)
+  6 contraseñas falladas; usuarios: root, admin, test
+
+POR REVISAR  203.0.113.9
+  23/12 10:00:01  Búsqueda de archivos con secretos [T1552.001]
+                  respondió 200 a /.env
+```
+
+También lista los demás accesos SSH, para que compruebes que los reconoces.
+
+## Instalar
+
+Hace falta [Rust](https://rustup.rs) 1.97.1 o posterior.
+
+```
+cargo install --path .
+```
+
+## Usar
+
+```
+vigia scan /var/log/nginx/access.log /var/log/auth.log
+```
+
+Reconoce solo el tipo de cada archivo: formato `combined` de nginx o Apache, y `auth.log`, `secure` o la salida de `journalctl -u ssh`. Con `--all` no recorta las listas.
+
+Para probarlo sin servidor: `vigia scan tests/data/access.log tests/data/auth.log`.
+
+Si no puede leer un archivo o no lo reconoce, termina con un error en vez de decir que todo va bien.
+
+## Cómo funciona
+
+1. `src/logs.rs` convierte cada línea en un evento con los campos de [Sigma](https://sigmahq.io), el formato abierto de reglas de detección.
+2. `src/detect.rs` lo pasa por las reglas con [RSigma](https://github.com/timescale/rsigma) y junta los resultados por IP.
+3. `src/report.rs` escribe el informe.
+
+Los archivos se leen a la vez y por orden de hora, sin cargarlos en memoria.
+
+El atacante escribe parte de los logs, así que Vigía no se fía de ellos: un nombre de usuario como `root from 1.1.1.1 port 22` no sirve para culpar a otra IP, y los códigos de terminal no llegan a la pantalla.
+
+## Lo que no hace
+
+- **No demuestra que estés a salvo.** Solo ve lo que hay en los logs, y quien entra como root puede borrarlos.
+- No relaciona IP distintas: si alguien adivina la contraseña desde una y entra desde otra, solo lo verás en la lista de accesos.
+- Un 200 no prueba que el ataque funcionara; por eso dice «por revisar».
+- Detrás de Cloudflare u otro proxy verás la IP del proxy, salvo que configures `real_ip` en nginx.
+- No bloquea a nadie. Para eso están fail2ban o CrowdSec.
+- No abre `.gz`: descomprímelos antes con `gunzip -k`.
+
+## Tests
+
+```
+cargo test
+```
+
+## Licencia
+
+El código es [MIT](LICENSE). Las reglas de `rules/sigmahq/` son de [SigmaHQ](https://github.com/SigmaHQ/sigma), con licencia [DRL 1.1](rules/sigmahq/LICENSE.md); el informe cita a sus autores.
