@@ -18,21 +18,39 @@ use crate::detect::{Host, Verdict};
 use crate::report::{self, clean};
 use crate::store::{Incident, PAGE, Store};
 
-/// Técnicas de ATT&CK que saben ver las reglas, en el orden en que avanza un ataque.
-const TACTICS: &[(&str, &[(&str, &str)])] = &[
-    ("Reconocimiento", &[("T1595.003", "Escaneo de rutas con diccionario")]),
-    (
-        "Acceso inicial",
-        &[
-            ("T1190", "Ataque a la aplicación web"),
-            ("T1189", "Ataque a los visitantes"),
-            (VALID_ACCOUNT, "Entrada con una cuenta válida"),
-        ],
-    ),
-    ("Persistencia", &[("T1505.003", "Web shell")]),
-    ("Sigilo", &[("T1221", "Inyección de plantillas")]),
-    ("Acceso a credenciales", &[("T1110", "Fuerza bruta"), ("T1552.001", "Credenciales en archivos")]),
-    ("Descubrimiento", &[("T1083", "Búsqueda de archivos")]),
+/// Técnicas de ATT&CK que saben ver las reglas, en el orden en que avanza un ataque, con su icono.
+const WAYS: &[(&str, &str, &str)] = &[
+    ("T1595.003", "pasos", "Probar rutas"),
+    ("T1190", "fallo", "Explotar un fallo"),
+    ("T1189", "gente", "Engañar a visitantes"),
+    (VALID_ACCOUNT, "llave", "Usar una cuenta"),
+    ("T1505.003", "trasera", "Abrir una puerta trasera"),
+    ("T1221", "plantilla", "Colarse en plantillas"),
+    ("T1110", "candado", "Adivinar contraseñas"),
+    ("T1552.001", "secreto", "Buscar claves"),
+    ("T1083", "carpeta", "Curiosear archivos"),
+];
+/// Lo que cuenta cada regla, dicho para quien no sabe de ataques.
+const DEEDS: &[(&str, &str)] = &[
+    ("Escaneo de rutas", "probó rutas al azar"),
+    ("Búsqueda de archivos con secretos", "buscó archivos con claves"),
+    ("Source Code Enumeration Detection by Keyword", "buscó el código fuente"),
+    ("Suspicious User-Agents Related To Recon Tools", "usó un programa de ataque"),
+    ("Salto de directorios en la ruta", "intentó salirse de la carpeta de la web"),
+    ("Path Traversal Exploitation Attempts", "intentó leer archivos del sistema"),
+    ("SQL Injection Strings In URI", "atacó la base de datos"),
+    ("Cross Site Scripting Strings", "intentó colar código a tus visitantes"),
+    ("Server Side Template Injection Strings", "intentó colar código en las plantillas"),
+    ("Log4Shell (JNDI)", "probó el fallo Log4Shell"),
+    ("JNDIExploit Pattern", "usó la herramienta JNDIExploit"),
+    ("Java Payload Strings", "intentó ejecutar código Java"),
+    ("Suspicious Windows Strings In URI", "buscó archivos de Windows"),
+    ("Windows Webshell Strings", "buscó una puerta trasera"),
+    ("Webshell ReGeorg Detection Via Web Logs", "buscó la puerta trasera ReGeorg"),
+    ("Suspicious OpenSSH Daemon Error", "provocó errores raros en SSH"),
+    ("Sondeo de usuarios SSH", "probó nombres de usuario"),
+    ("Fuerza bruta SSH", "probó muchas contraseñas"),
+    ("Fuerza bruta SSH lenta", "probó contraseñas poco a poco"),
 ];
 // XSS-SAFETY: es un dibujo nuestro, no lleva nada de los logs
 const TOWER: Html = Html::from_already_escaped_const(include_str!("../assets/torre.svg"));
@@ -60,6 +78,9 @@ pub fn start(port: u16, db: &str, authors: HashMap<String, String>, logs: Vec<St
         .route("/", get(list))
         .route("/incidente/{id}", get(incident))
         .route("/panel.css", get(|| async { file("text/css; charset=utf-8", include_str!("../assets/panel.css")) }))
+        .route("/icono.svg", get(|| async { file("image/svg+xml", include_str!("../assets/icono.svg")) }))
+        .route("/dela.woff2", get(|| async { file("font/woff2", include_bytes!("../assets/dela.woff2")) }))
+        .route("/dela-kanji.woff2", get(|| async { file("font/woff2", include_bytes!("../assets/dela-kanji.woff2")) }))
         .route(
             "/panel.js",
             get(|| async { file("text/javascript; charset=utf-8", include_str!("../assets/panel.js")) }),
@@ -92,7 +113,7 @@ async fn protect(request: Request, next: Next) -> Response {
     for (name, value) in [
         (
             header::CONTENT_SECURITY_POLICY,
-            "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; \
+            "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; \
              base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         ),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
@@ -104,7 +125,7 @@ async fn protect(request: Request, next: Next) -> Response {
     response
 }
 
-fn file(kind: &'static str, content: &'static str) -> impl IntoResponse {
+fn file<T: IntoResponse>(kind: &'static str, content: T) -> impl IntoResponse {
     ([(header::CONTENT_TYPE, kind)], content)
 }
 
@@ -141,17 +162,13 @@ fn read(panel: &Panel, page: impl FnOnce(&Store) -> rusqlite::Result<Option<Html
 }
 
 fn problem(status: StatusCode, text: &str) -> Response {
-    let page = layout(text, None, html! { h1 { (text) } }, html! { p { a href="/" { "Ver todos los incidentes" } } });
+    let headline = html! { h1 { span .respuesta { (text) } } p { a href="/" { "Volver al panel" } } };
+    let page = layout(text, None, headline, html! {});
     (status, response::Html(page.into_string())).into_response()
 }
 
 /// La torre vigila la ciudad: noche en calma, un hilo de humo o un incendio, según lo peor que haya.
 fn layout(title: &str, worst: Option<Verdict>, headline: Html, content: Html) -> Html {
-    let sky = match worst {
-        Some(Verdict::Access) => "fuego",
-        Some(Verdict::Review) => "humo",
-        _ => "calma",
-    };
     html! {
         (DOCTYPE)
         html lang="es" {
@@ -160,6 +177,7 @@ fn layout(title: &str, worst: Option<Verdict>, headline: Html, content: Html) ->
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 meta name="color-scheme" content="light dark";
                 title { (title) " · Vigía" }
+                link rel="icon" href="/icono.svg";
                 link rel="stylesheet" href="/panel.css";
                 script src="/panel.js" defer {}
             }
@@ -167,13 +185,14 @@ fn layout(title: &str, worst: Option<Verdict>, headline: Html, content: Html) ->
                 p #aviso role="status" {}
                 p #cambio .oculto role="status" {}
                 div #panel {
-                    header class=(sky) {
+                    header class=(sky(worst)) {
                         (TOWER)
                         div .titular {
                             a .marca href="/" {
                                 span .cartela lang="ja" aria-hidden="true" { "見張り" }
-                                "Vigía"
+                                span .nombre { "Vigía" }
                             }
+                            p .lema { "Lee los logs de tu servidor, reconoce los ataques y te dice si alguien ha entrado." }
                             (headline)
                         }
                     }
@@ -181,6 +200,15 @@ fn layout(title: &str, worst: Option<Verdict>, headline: Html, content: Html) ->
                 }
             }
         }
+    }
+}
+
+/// El cielo de cada veredicto. Lo usan la cabecera, las estampas y la lista.
+fn sky(verdict: Option<Verdict>) -> &'static str {
+    match verdict {
+        Some(Verdict::Access) => "fuego",
+        Some(Verdict::Review) => "humo",
+        _ => "calma",
     }
 }
 
@@ -202,8 +230,8 @@ fn list_page(panel: &Panel, store: &Store, only: Option<Verdict>, page: u32) -> 
 
     let (title, answer) = match worst {
         Some(Verdict::Access) => ("Han entrado", "Sí, han entrado."),
-        Some(Verdict::Review) => ("Hay que mirar", "No consta en los logs."),
-        _ => ("En calma", "No consta en los logs."),
+        Some(Verdict::Review) => ("Hay que mirar", "No hay señales."),
+        _ => ("En calma", "No hay señales."),
     };
     let last_access = match access {
         0 => None,
@@ -216,85 +244,125 @@ fn list_page(panel: &Panel, store: &Store, only: Option<Verdict>, page: u32) -> 
                 p { (clean(&i.ip, 45)) " atacó SSH y entró como «" (clean(user, 32)) "» el " (time(*ts, "%d/%m a las %H:%M")) "." }
             }
         } @else if review > 0 {
-            p { "Pero " @if review == 1 { "un incidente necesita" } @else { (review) " incidentes necesitan" } " revisión." }
-        } @else if worst.is_none() {
+            p { "Pero " @if review == 1 { "hay un ataque que conviene" } @else { "hay " (review) " ataques que conviene" } " mirar." }
+        } @else if attempts > 0 {
+            p { "Lo han intentado, pero no consta en los logs que lo consiguieran." }
+        } @else {
             p { "Todavía no he visto ningún ataque." }
         }
     };
 
-    let filter = |name: &str, key: Option<&str>, verdict: Option<Verdict>, total: u64| {
-        let href = key.map_or("/".into(), |k| format!("/?ver={k}"));
+    let print = |verdict: Verdict, total: u64| {
+        let (key, seal, name, meaning) = match verdict {
+            Verdict::Access => ("acceso", "侵入", "Han entrado", "Atacaron SSH y consiguieron acceso."),
+            Verdict::Review => {
+                ("revisar", "不審", "Por revisar", "El ataque tuvo respuesta. Puede no ser nada, pero míralo.")
+            }
+            Verdict::Attempt => ("intentos", "未遂", "Solo intentos", "Atacaron y no hay señales de que funcionara."),
+        };
         html! {
-            a href=(href) aria-current=[(only == verdict).then_some("page")] { (name) " " span .total { (total) } }
+            a .estampa .sin[total == 0] href={ "/?ver=" (key) "#incidentes" } aria-current=[(only == Some(verdict)).then_some("page")] {
+                span class={ "lamina " (sky(Some(verdict))) } {
+                    (drawing("casa"))
+                    span .total { (total) }
+                    span .cartela lang="ja" aria-hidden="true" { (seal) }
+                }
+                span .texto { b { (name) } span { (meaning) } }
+            }
         }
     };
-    let key = only.map_or("", |v| match v {
-        Verdict::Access => "ver=acceso&",
-        Verdict::Review => "ver=revisar&",
-        Verdict::Attempt => "ver=intentos&",
-    });
+    let (key, chosen) = match only {
+        None => ("", "Todos los ataques"),
+        Some(Verdict::Access) => ("ver=acceso&", "Los que han entrado"),
+        Some(Verdict::Review) => ("ver=revisar&", "Los que hay que revisar"),
+        Some(Verdict::Attempt) => ("ver=intentos&", "Los que solo lo intentaron"),
+    };
     let content = html! {
-        div .columnas {
-            section aria-labelledby="incidentes" {
-                h2 #incidentes { "Incidentes" }
-                nav .filtros aria-label="Filtrar incidentes" {
-                    (filter("Todos", None, None, access + review + attempts))
-                    (filter("Con acceso", Some("acceso"), Some(Verdict::Access), access))
-                    (filter("Por revisar", Some("revisar"), Some(Verdict::Review), review))
-                    (filter("Solo intentos", Some("intentos"), Some(Verdict::Attempt), attempts))
-                }
-                @if incidents.is_empty() {
-                    p .vacio { "No hay incidentes aquí." }
-                } @else {
-                    ol .incidentes {
-                        @for i in &incidents {
-                            li {
-                                (stamp(i.verdict))
-                                div {
-                                    a .ip href={ "/incidente/" (i.id) } { (clean(&i.ip, 45)) }
-                                    p { (summary(&i.host)) }
-                                }
-                                span .hora { (time(i.host.last, "%d/%m %H:%M")) }
-                            }
-                        }
+        section .como aria-labelledby="como" {
+            div .ancho {
+                h2 #como { "Cómo funciona" }
+                ol {
+                    li {
+                        (drawing("apunta"))
+                        div { h3 { "Tu servidor lo apunta todo" } p { "Cada visita a la web y cada intento de entrar por SSH queda escrito en sus logs." } }
                     }
-                }
-                @if pages > 1 {
-                    nav .paginas aria-label="Páginas" {
-                        @if page > 1 { a rel="prev" href={ "/?" (key) "pag=" (page - 1) } { "Más recientes" } }
-                        span { "Página " (page) " de " (pages) }
-                        @if u64::from(page) < pages { a rel="next" href={ "/?" (key) "pag=" (page + 1) } { "Más antiguos" } }
+                    li {
+                        (drawing("lee"))
+                        div { h3 { "Vigía lo lee al momento" } p { "Compara cada línea con " (DEEDS.len()) " reglas que describen ataques conocidos." } }
+                    }
+                    li {
+                        (drawing("avisa"))
+                        div { h3 { "Y toca la campana" } p { "Te dice quién ha sido, qué ha hecho y si ha entrado. Solo mira y avisa: no bloquea a nadie." } }
                     }
                 }
             }
-            div .lateral {
-                section aria-labelledby="tecnicas" {
-                    h2 #tecnicas { "Técnicas de ataque" }
-                    p .nota { "Según MITRE ATT&CK, con el número de incidentes." }
-                    @for (tactic, techniques) in TACTICS {
-                        h3 { (tactic) }
-                        ul .tecnicas {
-                            @for (id, name) in *techniques {
-                                @let total = seen.get(*id).copied().unwrap_or(0);
-                                li .sin[total == 0] { span { (name) " " (technique(id)) } span .total { (total) } }
+        }
+        section .ancho aria-labelledby="incidentes" {
+            h2 #incidentes { "Qué ha pasado en tu servidor" }
+            nav .estampas aria-label="Filtrar los ataques" {
+                (print(Verdict::Access, access))
+                (print(Verdict::Review, review))
+                (print(Verdict::Attempt, attempts))
+            }
+            div .elegido {
+                h3 { (chosen) }
+                @if only.is_some() { a href="/#incidentes" { "Ver todos" } }
+            }
+            @if incidents.is_empty() {
+                p .vacio { "No hay ninguno." }
+            } @else {
+                ol .incidentes {
+                    @for i in &incidents {
+                        li {
+                            span class={ "lamina " (sky(Some(i.verdict))) } { (drawing("casa")) }
+                            div {
+                                a .ip href={ "/incidente/" (i.id) } { b { (summary(&i.host)) } span .mono { (clean(&i.ip, 45)) } }
+                                @if let Some((status, uri)) = answered(&i.host) {
+                                    p { "El servidor respondió " (status) " a " span .mono { (clean(uri, 80)) } }
+                                }
                             }
+                            span .cuando { (verdict_name(i.verdict)) (time(i.host.last, "%d/%m %H:%M")) }
                         }
                     }
                 }
-                section aria-labelledby="accesos" {
-                    h2 #accesos { "Otros accesos SSH" }
-                    @if logins.is_empty() {
-                        p .nota { "Ninguno." }
-                    } @else {
-                        p .nota { "Los más recientes. Comprueba que los reconoces." }
-                        ul .accesos {
-                            @for (ip, host) in &logins {
-                                @for l in &host.logins {
-                                    li {
-                                        span { b { (clean(&l.user, 32)) } " desde " span .mono { (clean(ip, 45)) } }
-                                        span .hora { (clean(&l.method, 32)) " ×" (l.count) }
-                                    }
-                                }
+            }
+            @if pages > 1 {
+                nav .paginas aria-label="Páginas" {
+                    @if page > 1 { a rel="prev" href={ "/?" (key) "pag=" (page - 1) "#incidentes" } { "Más recientes" } }
+                    span { "Página " (page) " de " (pages) }
+                    @if u64::from(page) < pages { a rel="next" href={ "/?" (key) "pag=" (page + 1) "#incidentes" } { "Más antiguos" } }
+                }
+            }
+        }
+        section .noche aria-labelledby="tecnicas" {
+            div .ancho {
+                h2 #tecnicas { "Qué han intentado" }
+                p { "Cada farolillo es una forma de atacar. Se enciende cuando alguien la usa contra tu servidor." }
+                ol .farolillos {
+                    @for (id, icon, name) in WAYS {
+                        @let total = seen.get(*id).copied().unwrap_or(0);
+                        li .encendido[total > 0] {
+                            span .farol { (drawing("farol")) (drawing(icon)) }
+                            b { (name) }
+                            span { @match total { 0 => "Nadie", 1 => "1 ataque", _ => { (total) " ataques" } } }
+                            (technique(id))
+                        }
+                    }
+                }
+            }
+        }
+        section .ancho aria-labelledby="accesos" {
+            h2 #accesos { "¿Conoces a esta gente?" }
+            @if logins.is_empty() {
+                p .nota { "Nadie más ha entrado por SSH." }
+            } @else {
+                p .nota { "Han entrado por SSH sin atacar antes. Si no reconoces a alguien, puede que tenga una contraseña o una clave tuya." }
+                ul .tablillas {
+                    @for (ip, host) in &logins {
+                        @for l in &host.logins {
+                            li {
+                                p { b { (clean(&l.user, 32)) } " desde " span .mono { (clean(ip, 45)) } }
+                                p { (clean(&l.method, 32)) ", " @if l.count == 1 { "1 vez" } @else { (l.count) " veces" } }
                             }
                         }
                     }
@@ -309,34 +377,39 @@ fn list_page(panel: &Panel, store: &Store, only: Option<Verdict>, page: u32) -> 
 fn incident_page(panel: &Panel, incident: &Incident) -> Html {
     let Incident { ip, verdict, host, .. } = incident;
     let ip = clean(ip, 45);
+    let answer = match verdict {
+        Verdict::Access => "Ha entrado.",
+        Verdict::Review => "Conviene mirarlo.",
+        Verdict::Attempt => "Solo lo intentó.",
+    };
     let headline = html! {
-        h1 { span .pregunta { (report::label(*verdict)) } " " span .respuesta .mono { (ip) } }
-        p { "Del " (time(host.first, "%d/%m/%Y, %H:%M")) " al " (time(host.last, "%d/%m/%Y, %H:%M")) "." }
+        h1 { span .pregunta .mono { (ip) } " " span .respuesta { (answer) } }
+        p { (summary(host)) ", " (when(host)) "." }
     };
     let content = html! {
-        p { a href="/" { "Ver todos los incidentes" } }
-        section .incidente aria-labelledby="cronologia" {
-            (stamp(*verdict))
-            div {
-                h2 #cronologia { "Qué hizo" }
-                ol .cronologia {
-                    @for step in report::timeline(host) {
-                        li .entro[step.entered] .contesto[step.answered] {
-                            (time(step.ts, "%d/%m %H:%M:%S"))
-                            div {
-                                p .paso {
-                                    b { (step.title) }
-                                    @if step.count > 1 { " ×" (step.count) }
-                                    @if step.entered { " " (technique(VALID_ACCOUNT)) }
-                                    @else if let Some(id) = step.technique { " " (technique(id)) }
-                                }
-                                @if !step.detail.is_empty() { p .mono { (step.detail) } }
+        section .ancho aria-labelledby="cronologia" {
+            p { a href="/#incidentes" { "Ver todos los ataques" } }
+            h2 #cronologia { "Qué hizo, paso a paso" }
+            ol .cronologia {
+                @for step in report::timeline(host) {
+                    @let id = if step.entered { Some(VALID_ACCOUNT) } else { step.technique };
+                    li .entro[step.entered] .contesto[step.answered] {
+                        span .disco { (drawing(WAYS.iter().find(|w| Some(w.0) == id).map_or("fallo", |w| w.1))) }
+                        div {
+                            (time(step.ts, "%d/%m, %H:%M:%S"))
+                            @if let Some(deed) = deed(&step.title) {
+                                h3 { (capital(deed)) @if step.count > 1 { " " span .veces { (step.count) " veces" } } }
+                                p { (step.title) " " @if let Some(id) = id { (technique(id)) } }
+                            } @else {
+                                h3 { (step.title.replacen("ENTRÓ", "Entró", 1)) @if step.count > 1 { " " span .veces { (step.count) " veces" } } }
+                                @if let Some(id) = id { p { "Con una cuenta que existe " (technique(id)) } }
                             }
+                            @if !step.detail.is_empty() { p .papel .mono { (step.detail) } }
                         }
                     }
                 }
-                @if let Some(failures) = report::failures(host) { p { (failures) "." } }
             }
+            @if let Some(failures) = report::failures(host) { p { "En total: " (failures) "." } }
         }
         (footer(panel, std::iter::once(host)))
     };
@@ -346,7 +419,7 @@ fn incident_page(panel: &Panel, incident: &Incident) -> Html {
 fn footer<'a>(panel: &'a Panel, hosts: impl Iterator<Item = &'a Host>) -> Html {
     let rules = report::sigma_rules(&panel.authors, hosts);
     html! {
-        footer {
+        footer .ancho {
             @if !rules.is_empty() {
                 h2 { "Reglas de SigmaHQ" }
                 p { "De " a href="https://github.com/SigmaHQ/sigma" { "SigmaHQ" } ", con licencia DRL 1.1. Autores:" }
@@ -357,28 +430,67 @@ fn footer<'a>(panel: &'a Panel, hosts: impl Iterator<Item = &'a Host>) -> Html {
     }
 }
 
-/// Un sello de tinta por veredicto. Es un adorno: el significado va siempre escrito debajo.
-fn stamp(verdict: Verdict) -> Html {
-    let (class, seal, text) = match verdict {
-        Verdict::Access => ("acceso", "侵入", "Acceso"),
-        Verdict::Review => ("revisar", "不審", "Por revisar"),
-        Verdict::Attempt => ("intento", "未遂", "Intento"),
-    };
-    html! {
-        span class={ "sello " (class) } { span .tinta lang="ja" aria-hidden="true" { (seal) } span { (text) } }
+/// Una pieza de `torre.svg`.
+fn drawing(id: &str) -> Html {
+    html! { svg class=(id) aria-hidden="true" focusable="false" { use href={ "#" (id) } {} } }
+}
+
+fn verdict_name(verdict: Verdict) -> Html {
+    match verdict {
+        Verdict::Access => html! { b .acceso { "Ha entrado" } },
+        Verdict::Review => html! { b .revisar { "Por revisar" } },
+        Verdict::Attempt => html! { b { "Solo intento" } },
     }
 }
 
-/// Lo más grave que hizo, en una línea.
-fn summary(host: &Host) -> Html {
+fn deed(title: &str) -> Option<&'static str> {
+    DEEDS.iter().find(|d| d.0 == title).map(|d| d.1)
+}
+
+fn capital(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or(String::new(), |c| c.to_uppercase().chain(chars).collect())
+}
+
+fn answered(host: &Host) -> Option<&(u16, String)> {
+    host.alerts.values().find_map(|a| a.answered.as_ref())
+}
+
+/// Lo que hizo, en una frase.
+fn summary(host: &Host) -> String {
     if let Some((_, user, method)) = &host.entered {
-        return html! { "Entró por SSH como «" (clean(user, 32)) "» (" (clean(method, 32)) ")" };
+        let user = clean(user, 32);
+        return match method.as_str() {
+            "password" if host.verdict() == Some(Verdict::Access) => {
+                format!("Probó contraseñas y entró por SSH como «{user}»")
+            }
+            _ => format!("Atacó y después entró por SSH como «{user}» ({})", clean(method, 32)),
+        };
     }
-    if let Some((status, uri)) = host.alerts.values().find_map(|a| a.answered.as_ref()) {
-        return html! { "Respondió " (status) " a " span .mono { (clean(uri, 80)) } };
+    let deeds: Vec<_> = DEEDS.iter().filter(|d| host.alerts.contains_key(d.0)).map(|d| d.1).collect();
+    capital(&match deeds[..] {
+        [] => host.alerts.keys().cloned().collect::<Vec<_>>().join(", "),
+        [one] => one.into(),
+        [a, b] => format!("{a} y {b}"),
+        [a, b, c] => format!("{a}, {b} y {c}"),
+        [a, b, ..] => format!("{a}, {b} y {} cosas más", deeds.len() - 2),
+    })
+}
+
+/// Desde cuándo hasta cuándo, sin repetir el día ni la hora si son los mismos.
+fn when(host: &Host) -> Html {
+    let same = |format: &str| {
+        let show = |ts: DateTime<Utc>| ts.with_timezone(&Local).format(format).to_string();
+        show(host.first) == show(host.last)
+    };
+    let (day, hour, full) = ("%d/%m/%Y", "%H:%M", "%d/%m/%Y a las %H:%M");
+    if same(full) {
+        html! { "el " (time(host.first, full)) }
+    } else if same(day) {
+        html! { "el " (time(host.first, day)) ", de " (time(host.first, hour)) " a " (time(host.last, hour)) }
+    } else {
+        html! { "del " (time(host.first, full)) " al " (time(host.last, full)) }
     }
-    let titles: Vec<_> = host.alerts.keys().map(String::as_str).collect();
-    html! { (titles.join(", ")) }
 }
 
 fn technique(id: &str) -> Html {
@@ -392,22 +504,29 @@ fn time(ts: DateTime<Utc>, format: &str) -> Html {
 
 #[cfg(test)]
 mod tests {
-    use super::TACTICS;
+    use super::{DEEDS, WAYS, deed};
 
     #[test]
-    fn el_panel_conoce_todas_las_tecnicas_de_las_reglas() {
-        let known: Vec<_> = TACTICS.iter().flat_map(|t| t.1).map(|t| t.0.to_lowercase()).collect();
+    fn el_panel_sabe_contar_todas_las_reglas() {
         let tag = regex::Regex::new(r"attack\.(t[\d.]+)").unwrap();
         let mut found = 0;
         for dir in ["rules", "rules/sigmahq"] {
             for file in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()) {
                 let Ok(text) = std::fs::read_to_string(&file) else { continue };
-                for technique in tag.captures_iter(&text) {
-                    assert!(known.contains(&technique[1].to_string()), "{} en {}", &technique[1], file.display());
+                for rule in text.split("\n---") {
+                    // Las que no llevan técnica solo sirven de base a otras y no avisan
+                    let Some(technique) = tag.captures(rule) else { continue };
+                    let title = rule.lines().find_map(|l| l.strip_prefix("title: ")).unwrap().trim();
+                    assert!(deed(title).is_some(), "falta la frase de «{title}»");
+                    assert!(
+                        WAYS.iter().any(|w| w.0.eq_ignore_ascii_case(&technique[1])),
+                        "{} en {title}",
+                        &technique[1]
+                    );
                     found += 1;
                 }
             }
         }
-        assert!(found > 15);
+        assert_eq!(found, DEEDS.len());
     }
 }
