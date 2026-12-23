@@ -7,6 +7,7 @@ use rsigma_eval::event::JsonEvent;
 use rsigma_eval::result::MatchDetailLevel;
 use rsigma_eval::{CorrelationConfig, CorrelationEngine, EvaluationResult, ResultBody};
 use rsigma_parser::parse_sigma_yaml;
+use serde::{Deserialize, Serialize};
 
 use crate::logs::{Event, Kind};
 
@@ -30,17 +31,20 @@ const WEB_RULES: &[&str] = &[
 const SSH_RULES: &[&str] = &[include_str!("../rules/ssh.yml"), include_str!("../rules/sigmahq/lnx_sshd_susp_ssh.yml")];
 
 const MAX_USERS: usize = 5;
+/// Una dirección puede ocupar varios KB; con el principio basta.
+const MAX_TEXT: usize = 300;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Verdict {
     /// Ha atacado y no hay señales de que funcionara.
-    Attempt,
+    Attempt = 1,
     /// Algo respondió bien o hubo un acceso después: hay que mirarlo.
     Review,
     /// Entró por SSH después de atacar SSH.
     Access,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct Alert {
     pub count: u64,
     pub first: Time,
@@ -51,6 +55,7 @@ pub struct Alert {
     ssh: bool,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct Login {
     pub first: Time,
     pub user: String,
@@ -58,8 +63,15 @@ pub struct Login {
     pub count: u64,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Host {
+    /// Fila en la base de datos.
+    #[serde(skip)]
+    pub id: Option<i64>,
+    pub first: Time,
+    pub last: Time,
+    /// Lo peor de lo que ya se ha avisado.
+    pub told: Option<Verdict>,
     pub alerts: BTreeMap<String, Alert>,
     pub failures: u64,
     pub users: Vec<String>,
@@ -101,7 +113,8 @@ impl Detector {
         Detector { web, ssh, authors, hosts: HashMap::new() }
     }
 
-    pub fn process(&mut self, event: &Event) {
+    /// Devuelve la IP cuyo incidente ha cambiado.
+    pub fn process(&mut self, event: &Event) -> Option<String> {
         let is_ssh = !matches!(event.kind, Kind::Web { .. });
         let engine = if is_ssh { &mut self.ssh } else { &mut self.web };
         let json = JsonEvent::borrow(&event.fields);
@@ -111,20 +124,22 @@ impl Detector {
             results.extend(engine.process_event_at(&json, event.ts.timestamp()));
         }
         if results.is_empty() && !matches!(event.kind, Kind::SshFail { .. } | Kind::SshLogin { .. }) {
-            return;
+            return None;
         }
 
         let ip = event.ip.clone().unwrap_or_else(|| "sin IP".into());
-        let host = self.hosts.entry(ip).or_default();
+        let host = self.hosts.entry(ip.clone()).or_insert_with(|| Host { first: event.ts, ..Default::default() });
+        host.last = host.last.max(event.ts);
         for result in &results {
             host.add_alert(event, result, is_ssh);
         }
         match &event.kind {
             Kind::SshFail { user } => {
                 host.failures += u64::from(event.times);
-                if !host.users.contains(user) {
+                let user = short(user);
+                if !host.users.contains(&user) {
                     if host.users.len() < MAX_USERS {
-                        host.users.push(user.clone());
+                        host.users.push(user);
                     } else {
                         host.more_users = true;
                     }
@@ -133,6 +148,7 @@ impl Detector {
             Kind::SshLogin { user, method } => host.add_login(event.ts, user, method),
             _ => {}
         }
+        Some(ip)
     }
 }
 
@@ -163,13 +179,13 @@ impl Host {
         if alert.sample.is_empty() {
             let elsewhere =
                 detection.matched_fields.iter().filter(|m| m.field != "cs-method").find_map(|m| m.value.as_str());
-            alert.sample = if in_uri.is_some() { sample } else { elsewhere.unwrap_or(sample) }.into();
+            alert.sample = short(if in_uri.is_some() { sample } else { elsewhere.unwrap_or(sample) });
         }
         if let Kind::Web { status: status @ 200..=299, uri } = &event.kind
             && in_uri.is_some()
             && alert.answered.is_none()
         {
-            alert.answered = Some((*status, uri.clone()));
+            alert.answered = Some((*status, short(uri)));
         }
     }
 
@@ -201,6 +217,10 @@ fn engine(rules: &[&str], authors: &mut HashMap<String, String>) -> CorrelationE
         engine.add_collection(&collection).expect("regla incluida válida");
     }
     engine
+}
+
+fn short(text: &str) -> String {
+    text.chars().take(MAX_TEXT).collect()
 }
 
 /// `attack.t1110.001` → `T1110.001`

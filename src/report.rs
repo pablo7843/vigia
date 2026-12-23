@@ -11,9 +11,7 @@ use crate::detect::{Detector, Host, Verdict};
 const SHORT_LIST: usize = 15;
 
 pub fn render(detector: &Detector, all: bool, color: bool) -> String {
-    let paint = |code: &str, text: &str| {
-        if color { format!("\x1b[{code}m{text}\x1b[0m") } else { text.to_string() }
-    };
+    let paint = |code, text| paint(color, code, text);
     let mut hosts: Vec<(Verdict, &String, &Host)> =
         detector.hosts.iter().filter_map(|(ip, h)| Some((h.verdict()?, ip, h))).collect();
     hosts.sort_by_key(|(verdict, ip, h)| (Reverse(*verdict), Reverse(volume(h)), *ip));
@@ -34,16 +32,8 @@ pub fn render(detector: &Detector, all: bool, color: bool) -> String {
     // Los accesos conseguidos salen siempre; el resto se recorta
     let detailed = if all { access + review } else { access + review.min(SHORT_LIST) };
     for (verdict, ip, host) in hosts.iter().take(detailed) {
-        let label = match verdict {
-            Verdict::Access => paint("1;31", "ACCESO CONSEGUIDO"),
-            _ => paint("1;33", "POR REVISAR"),
-        };
-        let _ = writeln!(out, "\n{label}  {}", clean(ip, 45));
-        for (_, line) in timeline(host) {
-            let _ = writeln!(out, "  {line}");
-        }
+        out += &incident(*verdict, ip, host, color);
     }
-
     if access + review > detailed {
         let hidden = access + review - detailed;
         let _ = writeln!(out, "\n… y {hidden} más por revisar (--all para verlos)");
@@ -77,12 +67,17 @@ pub fn render(detector: &Detector, all: bool, color: bool) -> String {
         }
     }
 
+    out + &credits(detector, hosts.iter().map(|h| h.2))
+}
+
+/// Los autores de las reglas de SigmaHQ que han saltado: su licencia pide citarlos en cada aviso.
+pub fn credits<'a>(detector: &Detector, hosts: impl Iterator<Item = &'a Host>) -> String {
     let authors: BTreeSet<_> = hosts
-        .iter()
-        .flat_map(|(_, _, h)| h.alerts.keys())
+        .flat_map(|h| h.alerts.keys())
         .filter_map(|title| Some((title, detector.authors.get(title)?)))
         .filter(|(_, author)| *author != "Pablo Climent")
         .collect();
+    let mut out = String::new();
     if !authors.is_empty() {
         let _ = writeln!(out, "\nReglas de SigmaHQ (github.com/SigmaHQ/sigma, licencia DRL 1.1):");
         for (title, author) in authors {
@@ -90,6 +85,28 @@ pub fn render(detector: &Detector, all: bool, color: bool) -> String {
         }
     }
     out
+}
+
+pub fn label(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Access => "ACCESO CONSEGUIDO",
+        Verdict::Review => "POR REVISAR",
+        Verdict::Attempt => "SOLO INTENTOS",
+    }
+}
+
+/// Un incidente con su cronología.
+pub fn incident(verdict: Verdict, ip: &str, host: &Host, color: bool) -> String {
+    let code = if verdict == Verdict::Access { "1;31" } else { "1;33" };
+    let mut out = format!("\n{}  {}\n", paint(color, code, label(verdict)), clean(ip, 45));
+    for (_, line) in timeline(host) {
+        let _ = writeln!(out, "  {line}");
+    }
+    out
+}
+
+fn paint(color: bool, code: &str, text: &str) -> String {
+    if color { format!("\x1b[{code}m{text}\x1b[0m") } else { text.into() }
 }
 
 fn volume(host: &Host) -> u64 {

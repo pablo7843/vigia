@@ -1,13 +1,16 @@
 [package]
 name = "vigia"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Lee los logs de nginx y SSH y dice quién te ha atacado y si ha entrado"
 license = "MIT"
 
 [dependencies]
-chrono = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
 regex = "1"
 rsigma-eval = "0.31"
 rsigma-parser = { version = "0.31", default-features = false }
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+ureq = "3.6"

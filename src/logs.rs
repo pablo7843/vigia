@@ -1,7 +1,7 @@
 //! De una línea de log a un evento con los campos que esperan las reglas Sigma.
 //! El atacante escribe parte de estas líneas (rutas, user-agent, usuarios).
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::sync::LazyLock;
 
 use chrono::{DateTime, Datelike, Days, Local, NaiveDateTime, TimeZone, Utc};
@@ -122,16 +122,24 @@ fn sshd<Z: TimeZone>(line: &str, now: &DateTime<Z>) -> Option<Event> {
     Some(Event { ts, ip, kind, times, fields })
 }
 
-/// `::ffff:1.2.3.4` y `1.2.3.4` son la misma máquina.
+/// `::ffff:1.2.3.4` y `1.2.3.4` son la misma máquina. En IPv6 se agrupa por /64: es lo que recibe
+/// cada cliente, que puede estrenar dirección en cada intento.
 fn address(text: &str) -> String {
-    text.parse::<IpAddr>().map_or_else(|_| text.into(), |ip| ip.to_canonical().to_string())
+    match text.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
+        Ok(IpAddr::V6(ip)) if !ip.is_loopback() => format!("{}/64", Ipv6Addr::from_bits(ip.to_bits() >> 64 << 64)),
+        Ok(ip) => ip.to_string(),
+        Err(_) => text.into(),
+    }
 }
 
 /// El formato clásico ("Dec 23 18:00:00") no trae año ni zona: se toma la fecha pasada más
 /// reciente en la zona de `now`. Los logs de otro servidor pueden salir con horas de desfase.
 fn syslog_time<Z: TimeZone>(text: &str, now: &DateTime<Z>) -> Option<DateTime<Utc>> {
     if text.as_bytes()[0].is_ascii_digit() {
-        return DateTime::parse_from_rfc3339(text).ok().map(|t| t.to_utc());
+        // journalctl antiguo escribe la zona sin los dos puntos (+0100)
+        let ts =
+            DateTime::parse_from_rfc3339(text).or_else(|_| DateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f%z"));
+        return ts.ok().map(|t| t.to_utc());
     }
     let limit = now.to_utc().checked_add_days(Days::new(1))?;
     // Hasta 8 años atrás: un 29 de febrero puede quedar así de lejos
@@ -202,5 +210,13 @@ mod tests {
         assert_eq!(year("Jan  9 08:00:00"), 2026);
         assert_eq!(year("Dec 31 23:59:59"), 2025);
         assert_eq!(year("Feb 29 10:00:00"), 2024);
+        assert_eq!(syslog_time("2026-01-09T10:00:00+0100", &now()), syslog_time("2026-01-09T09:00:00Z", &now()));
+    }
+
+    #[test]
+    fn ipv6_se_agrupa_por_cliente() {
+        assert_eq!(address("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64");
+        assert_eq!(address("2001:db8:1:2:bbbb::9"), "2001:db8:1:2::/64");
+        assert_eq!(address("::ffff:192.0.2.1"), "192.0.2.1");
     }
 }
