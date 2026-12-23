@@ -1,0 +1,13 @@
+[package]
+name = "vigia"
+version = "0.1.0"
+edition = "2024"
+description = "Lee los logs de nginx y SSH y dice quién te ha atacado y si ha entrado"
+license = "MIT"
+
+[dependencies]
+chrono = "0.4"
+regex = "1"
+rsigma-eval = "0.31"
+rsigma-parser = { version = "0.31", default-features = false }
+serde_json = "1"

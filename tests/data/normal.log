@@ -1,0 +1,8 @@
+192.0.2.10 - - [23/Dec/2026:09:00:00 +0100] "GET / HTTP/1.1" 200 512 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"
+192.0.2.11 - - [23/Dec/2026:09:00:02 +0100] "GET /buscar?q=union+de+consumidores+select HTTP/1.1" 200 512 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"
+192.0.2.11 - - [23/Dec/2026:09:00:03 +0100] "GET /favicon.ico HTTP/1.1" 404 512 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"
+192.0.2.12 - - [23/Dec/2026:09:00:04 +0100] "POST /login HTTP/2.0" 302 512 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"
+192.0.2.13 - - [23/Dec/2026:09:00:05 +0100] "GET /blog/entorno.env.html HTTP/1.1" 200 512 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0"
+2026-12-23T09:10:00+01:00 vps sshd-session[700]: Failed password for pablo from 192.0.2.10 port 1 ssh2
+2026-12-23T09:10:04+01:00 vps sshd-session[700]: Failed password for pablo from 192.0.2.10 port 1 ssh2
+2026-12-23T09:10:09+01:00 vps sshd-session[700]: Accepted password for pablo from 192.0.2.10 port 1 ssh2

@@ -1,0 +1,17 @@
+2026-12-23T08:55:00+01:00 vps sshd-session[700]: Accepted publickey for pablo from 192.0.2.10 port 50000 ssh2: ED25519 SHA256:ejemplo
+2026-12-23T10:20:00+01:00 vps sshd-session[800]: Failed password for root from 198.51.100.7 port 4000 ssh2
+2026-12-23T10:20:03+01:00 vps sshd-session[801]: Failed password for root from 198.51.100.7 port 4001 ssh2
+2026-12-23T10:20:06+01:00 vps sshd-session[802]: Failed password for invalid user admin from 198.51.100.7 port 4002 ssh2
+2026-12-23T10:20:09+01:00 vps sshd-session[803]: Failed password for invalid user test from 198.51.100.7 port 4003 ssh2
+2026-12-23T10:20:12+01:00 vps sshd-session[804]: Failed password for root from 198.51.100.7 port 4004 ssh2
+2026-12-23T10:20:15+01:00 vps sshd-session[805]: Failed password for root from 198.51.100.7 port 4005 ssh2
+2026-12-23T10:21:00+01:00 vps sshd-session[820]: Accepted password for root from 198.51.100.7 port 4100 ssh2
+2026-12-23T10:30:00+01:00 vps sshd-session[700]: message repeated 6 times: [ Failed password for root from 198.51.100.8 port 41 ssh2]
+2026-12-23T10:40:00+01:00 vps sshd-session[700]: Failed password for invalid user root from 192.0.2.10 port 22 ssh2 from 198.51.100.9 port 1 ssh2
+2026-12-23T10:40:01+01:00 vps sshd-session[700]: Failed password for invalid user root from 192.0.2.10 port 22 ssh2 from 198.51.100.9 port 2 ssh2
+2026-12-23T10:40:02+01:00 vps sshd-session[700]: Failed password for invalid user root from 192.0.2.10 port 22 ssh2 from 198.51.100.9 port 3 ssh2
+2026-12-23T10:40:03+01:00 vps sshd-session[700]: Failed password for invalid user root from 192.0.2.10 port 22 ssh2 from 198.51.100.9 port 4 ssh2
+2026-12-23T10:40:04+01:00 vps sshd-session[700]: Failed password for invalid user root from 192.0.2.10 port 22 ssh2 from 198.51.100.9 port 5 ssh2
+2026-12-23T10:40:05+01:00 vps sshd-session[700]: Failed password for invalid user root from 192.0.2.10 port 22 ssh2 from 198.51.100.9 port 6 ssh2
+2026-12-23T11:00:00+01:00 vps sshd-session[700]: Accepted password for deploy from 203.0.113.9 port 61 ssh2
+2026-12-23T11:30:00+01:00 vps sshd-session[700]: error: kex_exchange_identification: Connection closed by remote host
