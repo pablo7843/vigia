@@ -103,6 +103,7 @@ header { position: relative; min-height: clamp(36rem, 48vw, 50rem); overflow: hi
   writing-mode: vertical-rl;
   letter-spacing: .1em;
 }
+.idioma { position: absolute; top: 2.1rem; right: 1.5rem; padding: .3rem .8rem; border: 1px solid #fff8; border-radius: 99px; background: #0716; text-decoration: none; }
 .titular .lema { max-width: 27rem; margin-top: .9rem; font-size: 1.15rem; line-height: 1.45; }
 h1 { margin: clamp(1.8rem, 2.5vw, 3.2rem) 0 .9rem; font-size: 1rem; font-weight: 400; }
 h1 span { display: block; }
