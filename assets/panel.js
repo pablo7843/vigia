@@ -27,8 +27,11 @@ async function actualizar() {
     iguales(nuevo)[cual]?.focus({ preventScroll: true });
   } catch {
     // Un panel parado que parece en calma es peor que no tener panel
-    const hora = bien.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
-    aviso.textContent = `Vigía no contesta desde las ${hora}. Lo que ves puede estar anticuado.`;
+    const { lang } = document.documentElement;
+    const hora = bien.toLocaleTimeString(lang === 'en' ? 'en-GB' : lang, { hour: '2-digit', minute: '2-digit' });
+    aviso.textContent = lang === 'en'
+      ? `Vigía has not answered since ${hora}. What you see may be out of date.`
+      : `Vigía no contesta desde las ${hora}. Lo que ves puede estar anticuado.`;
   }
 }
 

@@ -1,7 +1,12 @@
 use std::process::{Command, Output};
 
 fn vigia(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_vigia")).args(args).current_dir("tests/data").output().unwrap()
+    Command::new(env!("CARGO_BIN_EXE_vigia"))
+        .args(args)
+        .env("LC_ALL", "es_ES.UTF-8")
+        .current_dir("tests/data")
+        .output()
+        .unwrap()
 }
 fn text(output: &Output) -> String {
     String::from_utf8(output.stdout.clone()).unwrap()
@@ -39,6 +44,25 @@ fn ataque_completo() {
 
     // La licencia de SigmaHQ pide citar al autor
     assert!(report.contains("Path Traversal Exploitation Attempts — Subhash Popuri"), "{report}");
+}
+
+#[test]
+fn en_ingles() {
+    let report = text(&vigia(&["scan", "--lang", "en", "--all", "access.log", "auth.log"]));
+    for part in [
+        "Has anyone got in? Yes",
+        "1 got in · 2 to review · 6 attempts only",
+        "GOT IN  198.51.100.7",
+        "SSH brute force [T1110]",
+        "GOT IN over SSH as “root” (password)",
+        "answered 200 to /.env",
+        "Path Traversal Exploitation Attempts — Subhash Popuri",
+    ] {
+        assert!(report.contains(part), "falta «{part}» en:\n{report}");
+    }
+    // Lo único con tildes o eñes serían restos en español
+    assert!(!report.contains(['á', 'é', 'í', 'ó', 'ú', 'ñ', '¿', '«']), "{report}");
+    assert_eq!(vigia(&["scan", "--lang", "fr", "normal.log"]).status.code(), Some(2));
 }
 
 #[test]

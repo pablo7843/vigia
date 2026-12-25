@@ -44,6 +44,7 @@ fn panel() {
         .args(["watch", "--web", "0", "--db", "v.db", "access.log", "auth.log"])
         .current_dir(&dir)
         .env_remove("VIGIA_DISCORD_WEBHOOK")
+        .env("LC_ALL", "es_ES.UTF-8")
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -79,6 +80,17 @@ fn panel() {
     let review = get("/?ver=revisar");
     assert!(review.contains("/incidente/") && !review.contains("Ha entrado"), "{review}");
     assert!(get("/?pag=4294967295").contains("No hay ninguno."));
+
+    // En inglés, sin restos en español ni en la portada ni en las fichas
+    let english = get("/?lang=en");
+    assert!(english.contains("<html lang=\"en\">") && english.contains("Yes, they got in."), "{english}");
+    assert!(english.to_lowercase().contains("set-cookie: vigia_lang=en;"), "{english}");
+    let mut pages = english;
+    for id in 1..=3 {
+        pages += &get(&format!("/incidente/{id}?lang=en"));
+    }
+    let pages = pages.replace("Vigía", "").replace("Español", "");
+    assert!(!pages.contains(['á', 'é', 'í', 'ó', 'ú', 'ñ', '¿', '«']), "{pages}");
 
     assert!(get("/incidente/999").starts_with("HTTP/1.1 404"));
     assert!(get("/otra").starts_with("HTTP/1.1 404"));

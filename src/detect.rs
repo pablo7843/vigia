@@ -30,6 +30,8 @@ const WEB_RULES: &[&str] = &[
 ];
 const SSH_RULES: &[&str] = &[include_str!("../rules/ssh.yml"), include_str!("../rules/sigmahq/lnx_sshd_susp_ssh.yml")];
 
+/// Lo que se guarda cuando la línea no dice de dónde viene.
+pub const NO_IP: &str = "sin IP";
 const MAX_USERS: usize = 5;
 /// Una dirección puede ocupar varios KB; con el principio basta.
 const MAX_TEXT: usize = 300;
@@ -127,7 +129,7 @@ impl Detector {
             return None;
         }
 
-        let ip = event.ip.clone().unwrap_or_else(|| "sin IP".into());
+        let ip = event.ip.clone().unwrap_or_else(|| NO_IP.into());
         let host = self.hosts.entry(ip.clone()).or_insert_with(|| Host { first: event.ts, ..Default::default() });
         host.last = host.last.max(event.ts);
         for result in &results {

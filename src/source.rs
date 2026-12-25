@@ -3,6 +3,7 @@
 use std::fs::{self, File, Metadata};
 use std::io::{self, BufRead, BufReader, Seek, SeekFrom};
 
+use crate::lang::Lang;
 use crate::logs::{self, Event};
 
 pub struct Source {
@@ -105,10 +106,14 @@ fn file_id(_: &Metadata) -> u64 {
     0
 }
 
+pub fn cannot_read(lang: Lang, path: &str, error: &io::Error) -> String {
+    format!("{} {path}: {error}", lang.t("no puedo leer", "cannot read"))
+}
+
 /// Entrega a `each` los eventos disponibles de todos los archivos, mezclados por hora.
 // ponytail: da por hecho que cada archivo ya está en orden, como los escriben nginx y syslog.
-pub fn drain(sources: &mut [Source], mut each: impl FnMut(&Event)) -> Result<(), String> {
-    let fail = |s: &Source, e: io::Error| format!("no puedo leer {}: {e}", s.path);
+pub fn drain(sources: &mut [Source], lang: Lang, mut each: impl FnMut(&Event)) -> Result<(), String> {
+    let fail = |s: &Source, e: io::Error| cannot_read(lang, &s.path, &e);
     for s in sources.iter_mut() {
         s.advance().map_err(|e| fail(s, e))?;
     }
@@ -140,7 +145,7 @@ mod tests {
     }
     fn read(source: &mut Source) -> Vec<String> {
         let mut ips = Vec::new();
-        drain(std::slice::from_mut(source), |e| ips.push(e.ip.clone().unwrap())).unwrap();
+        drain(std::slice::from_mut(source), Lang::Es, |e| ips.push(e.ip.clone().unwrap())).unwrap();
         source.check_rotation().unwrap();
         ips
     }

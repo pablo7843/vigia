@@ -45,6 +45,7 @@ impl Vigia {
                 .args(["watch", "--db", "v.db", "access.log", "auth.log"])
                 .current_dir(dir)
                 .env("VIGIA_DISCORD_WEBHOOK", webhook)
+                .env("LC_ALL", "es_ES.UTF-8")
                 .stdout(Stdio::null())
                 .spawn()
                 .unwrap(),
