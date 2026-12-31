@@ -167,3 +167,7 @@ GitHub also runs the demo on every change and checks, with `demo/comprobar.sh`, 
 ## License
 
 The code is [MIT](LICENSE). The rules in `rules/sigmahq/` belong to [SigmaHQ](https://github.com/SigmaHQ/sigma), under the [DRL 1.1](rules/sigmahq/LICENSE.md) license; the report, the alerts and the dashboard credit their authors. The typeface of the headings is [Dela Gothic One](https://github.com/syakuzen/DelaGothic), under the [OFL 1.1](assets/dela-OFL.txt) license.
+
+## Author
+
+Made by **Pablo Climent**, full-stack developer specialised in cybersecurity. More projects in [my portfolio](https://pcliment.is-a.dev/en/) · [LinkedIn](https://www.linkedin.com/in/pabloclimentsanfelix) · [GitHub](https://github.com/pablo7843)

@@ -165,3 +165,7 @@ GitHub ejecuta además la demo en cada cambio y comprueba, con `demo/comprobar.s
 ## Licencia
 
 El código es [MIT](LICENSE). Las reglas de `rules/sigmahq/` son de [SigmaHQ](https://github.com/SigmaHQ/sigma), con licencia [DRL 1.1](rules/sigmahq/LICENSE.md); el informe, los avisos y el panel citan a sus autores. La letra de los títulos es [Dela Gothic One](https://github.com/syakuzen/DelaGothic), con licencia [OFL 1.1](assets/dela-OFL.txt).
+
+## Autor
+
+Hecho por **Pablo Climent**, desarrollador full-stack especializado en ciberseguridad. Más proyectos en [mi portfolio](https://pcliment.is-a.dev/es/) · [LinkedIn](https://www.linkedin.com/in/pabloclimentsanfelix) · [GitHub](https://github.com/pablo7843)
